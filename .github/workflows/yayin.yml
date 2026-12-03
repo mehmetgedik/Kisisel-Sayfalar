@@ -1,0 +1,47 @@
+# Sifreli sayfalari private Kisisel-Sayfalar-Yayin reposunun `yayin` dalindan GitHub Pages'e yayinlar (KURALLAR §4).
+# Bu repo public oldugu icin kayitlar herkese aciktir: dosya listesi yazilmaz (tar -v yok), gecici paket yayindan sonra silinir.
+# Baslatan: araclar/yayinla.sh (gh workflow run). Anahtar: YAYIN_ANAHTARI (yayin reposunda salt okunur deploy key).
+name: Yayin
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  yayin:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Yayin ciktisini al
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: mehmetgedik/Kisisel-Sayfalar-Yayin
+          ref: yayin
+          ssh-key: ${{ secrets.YAYIN_ANAHTARI }}
+          path: site
+          persist-credentials: false
+      - name: Paketle
+        run: |
+          rm -rf site/.git
+          tar --dereference --hard-dereference -cf "$RUNNER_TEMP/artifact.tar" -C site .
+      - name: Paketi yukle
+        id: paket
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
+      - name: Yayinla
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Paketi sil
+        if: always() && steps.paket.outputs.artifact-id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ steps.paket.outputs.artifact-id }}" --silent
